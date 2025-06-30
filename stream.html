@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Stream Grid Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #000;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        /* Setup screen styles */
+        .setup-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+            background: #1a1a1a;
+        }
+
+        .setup-container {
+            width: 100%;
+            max-width: 600px;
+            background: #2a2a2a;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            margin-bottom: 20px;
+            text-align: center;
+            color: #fff;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #ccc;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #444;
+            border-radius: 5px;
+            background: #1a1a1a;
+            color: #fff;
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        .stream-list {
+            margin: 20px 0;
+            max-height: 200px;
+            overflow-y: auto;
+            background: #1a1a1a;
+            padding: 10px;
+            border-radius: 5px;
+        }
+
+        .stream-item {
+            padding: 10px;
+            margin: 5px 0;
+            background: #333;
+            border-radius: 3px;
+            font-size: 14px;
+            word-break: break-all;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .stream-item-text {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .btn-remove {
+            background: #f44336;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+            flex-shrink: 0;
+        }
+
+        .btn-remove:hover {
+            background: #da190b;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .btn-add {
+            background: #4CAF50;
+            color: white;
+        }
+
+        .btn-add:hover {
+            background: #45a049;
+        }
+
+        .btn-start {
+            background: #2196F3;
+            color: white;
+        }
+
+        .btn-start:hover {
+            background: #0b7dda;
+        }
+
+        .btn-start:disabled {
+            background: #666;
+            cursor: not-allowed;
+        }
+
+        .btn-clear {
+            background: #f44336;
+            color: white;
+        }
+
+        .btn-clear:hover {
+            background: #da190b;
+        }
+
+        /* Grid screen styles */
+        .grid-screen {
+            display: none;
+            width: 100vw;
+            height: 100vh;
+            background: #000;
+            position: relative;
+        }
+
+        .stream-grid {
+            display: grid;
+            width: 100%;
+            height: 100%;
+            gap: 2px;
+        }
+
+        .stream-grid.grid-1 { grid-template-columns: 1fr; }
+        .stream-grid.grid-2 { grid-template-columns: repeat(2, 1fr); }
+        .stream-grid.grid-3 { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
+        .stream-grid.grid-4 { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
+        .stream-grid.grid-5 { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); }
+        .stream-grid.grid-6 { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); }
+        .stream-grid.grid-7 { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); }
+        .stream-grid.grid-8 { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); }
+        .stream-grid.grid-9 { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); }
+
+        .stream-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            overflow: hidden;
+        }
+
+        .stream-container iframe {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
+        .info {
+            margin-top: 10px;
+            text-align: center;
+            color: #888;
+            font-size: 14px;
+        }
+
+        /* Floating controls - now positioned at right side and auto-hide */
+        .floating-controls {
+            position: fixed;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%) translateX(100px);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            z-index: 1000;
+            opacity: 0;
+            transition: all 0.3s ease-in-out;
+            pointer-events: none;
+        }
+
+        .floating-controls.visible {
+            transform: translateY(-50%) translateX(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .floating-btn {
+            width: 60px;
+            height: 60px;
+            border-radius: 12px;
+            border: none;
+            color: white;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6);
+            transition: all 0.2s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            gap: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .floating-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 25px rgba(0, 0, 0, 0.8);
+        }
+
+        .floating-btn .icon {
+            font-size: 18px;
+            margin-bottom: 2px;
+        }
+
+        .floating-btn .label {
+            font-size: 10px;
+            font-weight: 600;
+        }
+
+        .btn-float-add {
+            background: linear-gradient(135deg, #4CAF50, #45a049);
+        }
+
+        .btn-float-add:hover {
+            background: linear-gradient(135deg, #45a049, #3d8b40);
+        }
+
+        .btn-float-back {
+            background: linear-gradient(135deg, #f44336, #da190b);
+        }
+
+        .btn-float-back:hover {
+            background: linear-gradient(135deg, #da190b, #c62828);
+        }
+
+        /* Mouse detection area at right side */
+        .right-trigger {
+            position: fixed;
+            right: 0;
+            top: 0;
+            width: 100px;
+            height: 100%;
+            z-index: 999;
+            pointer-events: none;
+        }
+
+        /* Modal styles */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: #2a2a2a;
+            padding: 30px;
+            border-radius: 10px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .modal-content h2 {
+            margin-bottom: 20px;
+        }
+
+        .modal-content textarea {
+            width: 100%;
+            margin-bottom: 20px;
+        }
+
+        .modal-buttons {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+        }
+
+        .modal-buttons button {
+            padding: 10px 20px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Setup Screen -->
+    <div class="setup-screen" id="setupScreen">
+        <div class="setup-container">
+            <h1>Multi-Stream Grid Viewer</h1>
+            
+            <div class="input-group">
+                <label for="embedInput">Paste iframe embed code:</label>
+                <textarea id="embedInput" placeholder='<iframe id="player" src="https://example.com/stream/..." ...></iframe>'></textarea>
+            </div>
+
+            <div class="button-group">
+                <button class="btn-add" onclick="addStream()">Add Stream</button>
+                <button class="btn-clear" onclick="clearStreams()">Clear All</button>
+            </div>
+
+            <div class="stream-list" id="streamList"></div>
+
+            <div class="button-group">
+                <button class="btn-start" id="startButton" onclick="startStreaming()" disabled>Start Streaming</button>
+            </div>
+
+            <div class="info">
+                <p>Maximum 9 streams supported</p>
+                <p style="margin-top: 5px; font-size: 12px;">Streams are saved automatically</p>
+                <p style="margin-top: 10px; font-size: 12px; color: #888;">💡 Tip: Move cursor to right edge of screen to show controls during streaming</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Grid Screen -->
+    <div class="grid-screen" id="gridScreen">
+        <div class="stream-grid" id="streamGrid"></div>
+        <div class="right-trigger" id="rightTrigger"></div>
+        <div class="floating-controls" id="floatingControls">
+            <button class="floating-btn btn-float-add" onclick="showAddModal()" title="Add Stream">
+                <div class="icon">+</div>
+                <div class="label">Add</div>
+            </button>
+            <button class="floating-btn btn-float-back" onclick="backToSetup()" title="Back to Setup">
+                <div class="icon">←</div>
+                <div class="label">Back</div>
+            </button>
+        </div>
+    </div>
+
+    <!-- Add Stream Modal -->
+    <div class="modal" id="addModal">
+        <div class="modal-content">
+            <h2>Add New Stream</h2>
+            <textarea id="modalEmbedInput" placeholder='<iframe id="player" src="https://example.com/stream/..." ...></iframe>'></textarea>
+            <div class="modal-buttons">
+                <button class="btn-add" onclick="addStreamFromModal()">Add</button>
+                <button onclick="hideAddModal()">Cancel</button>
+            </div>
+            <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #444;">
+                <p style="color: #888; font-size: 14px; margin-bottom: 10px;">Current streams:</p>
+                <div id="modalStreamList" style="max-height: 150px; overflow-y: auto;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let streamUrls = [];
+        let controlsVisible = false;
+        let hideControlsTimeout;
+
+        // Load streams from localStorage on page load
+        function loadStreams() {
+            const saved = localStorage.getItem('streamUrls');
+            if (saved) {
+                try {
+                    streamUrls = JSON.parse(saved);
+                    updateStreamList();
+                    updateStartButton();
+                } catch (e) {
+                    console.error('Error loading saved streams:', e);
+                    streamUrls = [];
+                }
+            }
+        }
+
+        // Save streams to localStorage
+        function saveStreams() {
+            localStorage.setItem('streamUrls', JSON.stringify(streamUrls));
+        }
+
+        function extractSrcFromIframe(iframeCode) {
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(iframeCode, 'text/html');
+            const iframe = doc.querySelector('iframe');
+            
+            if (iframe && iframe.src) {
+                return iframe.src;
+            }
+            
+            // Try regex as fallback
+            const srcMatch = iframeCode.match(/src\s*=\s*["']([^"']+)["']/i);
+            return srcMatch ? srcMatch[1] : null;
+        }
+
+        function addStream() {
+            const input = document.getElementById('embedInput');
+            const embedCode = input.value.trim();
+            
+            if (!embedCode) {
+                alert('Please paste an iframe embed code');
+                return;
+            }
+
+            if (streamUrls.length >= 9) {
+                alert('Maximum 9 streams allowed');
+                return;
+            }
+
+            const src = extractSrcFromIframe(embedCode);
+            
+            if (!src) {
+                alert('Could not extract stream URL from the iframe code');
+                return;
+            }
+
+            streamUrls.push(src);
+            saveStreams();
+            input.value = '';
+            updateStreamList();
+            updateStartButton();
+        }
+
+        function removeStream(index) {
+            streamUrls.splice(index, 1);
+            saveStreams();
+            updateStreamList();
+            updateStartButton();
+        }
+
+        function clearStreams() {
+            if (confirm('Are you sure you want to clear all streams?')) {
+                streamUrls = [];
+                saveStreams();
+                updateStreamList();
+                updateStartButton();
+            }
+        }
+
+        function updateStreamList() {
+            const listElement = document.getElementById('streamList');
+            
+            if (streamUrls.length === 0) {
+                listElement.innerHTML = '<p style="text-align: center; color: #666;">No streams added yet</p>';
+                return;
+            }
+
+            listElement.innerHTML = streamUrls.map((url, index) => 
+                `<div class="stream-item">
+                    <div class="stream-item-text">Stream ${index + 1}: ${url}</div>
+                    <button class="btn-remove" onclick="removeStream(${index})">Remove</button>
+                </div>`
+            ).join('');
+        }
+
+        function updateStartButton() {
+            const startButton = document.getElementById('startButton');
+            startButton.disabled = streamUrls.length === 0;
+        }
+
+        function startStreaming() {
+            if (streamUrls.length === 0) return;
+
+            const setupScreen = document.getElementById('setupScreen');
+            const gridScreen = document.getElementById('gridScreen');
+            const streamGrid = document.getElementById('streamGrid');
+
+            // Clear existing content
+            streamGrid.innerHTML = '';
+
+            // Set grid class based on number of streams
+            streamGrid.className = `stream-grid grid-${streamUrls.length}`;
+
+            // Create iframes for each stream
+            streamUrls.forEach((url) => {
+                const container = document.createElement('div');
+                container.className = 'stream-container';
+                
+                const iframe = document.createElement('iframe');
+                iframe.src = url;
+                iframe.scrolling = 'no';
+                iframe.allowFullscreen = true;
+                iframe.allow = 'encrypted-media; picture-in-picture;';
+                
+                container.appendChild(iframe);
+                streamGrid.appendChild(container);
+            });
+
+            // Switch screens
+            setupScreen.style.display = 'none';
+            gridScreen.style.display = 'block';
+            
+            // Initialize auto-hide controls
+            initializeAutoHideControls();
+        }
+
+        function backToSetup() {
+            document.getElementById('setupScreen').style.display = 'flex';
+            document.getElementById('gridScreen').style.display = 'none';
+            
+            // Reset controls visibility
+            hideControls();
+            removeAutoHideListeners();
+        }
+
+        function showAddModal() {
+            if (streamUrls.length >= 9) {
+                alert('Maximum 9 streams allowed');
+                return;
+            }
+            document.getElementById('addModal').style.display = 'flex';
+            document.getElementById('modalEmbedInput').focus();
+            updateModalStreamList();
+        }
+
+        function updateModalStreamList() {
+            const modalList = document.getElementById('modalStreamList');
+            if (streamUrls.length === 0) {
+                modalList.innerHTML = '<p style="color: #666; font-size: 12px;">No streams yet</p>';
+                return;
+            }
+            
+            modalList.innerHTML = streamUrls.map((url, index) => 
+                `<div style="display: flex; justify-content: space-between; align-items: center; margin: 5px 0; padding: 5px; background: #1a1a1a; border-radius: 3px;">
+                    <span style="font-size: 12px; overflow: hidden; text-overflow: ellipsis; flex: 1;">Stream ${index + 1}</span>
+                    <button class="btn-remove" style="font-size: 10px; padding: 3px 8px;" onclick="removeStreamFromModal(${index})">×</button>
+                </div>`
+            ).join('');
+        }
+
+        function removeStreamFromModal(index) {
+            streamUrls.splice(index, 1);
+            saveStreams();
+            updateModalStreamList();
+            if (streamUrls.length === 0) {
+                hideAddModal();
+                backToSetup();
+            } else {
+                startStreaming(); // Refresh the grid
+            }
+        }
+
+        function hideAddModal() {
+            document.getElementById('addModal').style.display = 'none';
+            document.getElementById('modalEmbedInput').value = '';
+        }
+
+        function addStreamFromModal() {
+            const input = document.getElementById('modalEmbedInput');
+            const embedCode = input.value.trim();
+            
+            if (!embedCode) {
+                alert('Please paste an iframe embed code');
+                return;
+            }
+
+            const src = extractSrcFromIframe(embedCode);
+            
+            if (!src) {
+                alert('Could not extract stream URL from the iframe code');
+                return;
+            }
+
+            streamUrls.push(src);
+            saveStreams();
+            hideAddModal();
+            startStreaming(); // Refresh the grid
+        }
+
+        // Auto-hide controls functionality
+        function showControls() {
+            const controls = document.getElementById('floatingControls');
+            controls.classList.add('visible');
+            controlsVisible = true;
+            
+            // Clear any existing timeout
+            if (hideControlsTimeout) {
+                clearTimeout(hideControlsTimeout);
+            }
+            
+            // Set timeout to hide controls after 3 seconds of no mouse movement
+            hideControlsTimeout = setTimeout(() => {
+                hideControls();
+            }, 3000);
+        }
+
+        function hideControls() {
+            const controls = document.getElementById('floatingControls');
+            controls.classList.remove('visible');
+            controlsVisible = false;
+            
+            if (hideControlsTimeout) {
+                clearTimeout(hideControlsTimeout);
+                hideControlsTimeout = null;
+            }
+        }
+
+        function handleMouseMove(e) {
+            const windowWidth = window.innerWidth;
+            const triggerZone = 120; // pixels from right edge
+            
+            // Show controls when mouse is near right side of screen
+            if (windowWidth - e.clientX <= triggerZone) {
+                if (!controlsVisible) {
+                    showControls();
+                }
+            } else {
+                // Immediately hide if mouse moves away from right area
+                if (controlsVisible) {
+                    hideControls();
+                }
+            }
+        }
+
+        function initializeAutoHideControls() {
+            // Add mousemove listener to entire document
+            document.addEventListener('mousemove', handleMouseMove);
+            
+            // Keep controls visible when hovering over them
+            const controls = document.getElementById('floatingControls');
+            controls.addEventListener('mouseenter', () => {
+                if (hideControlsTimeout) {
+                    clearTimeout(hideControlsTimeout);
+                }
+            });
+            
+            controls.addEventListener('mouseleave', () => {
+                hideControlsTimeout = setTimeout(() => {
+                    hideControls();
+                }, 1000); // Shorter timeout when leaving controls
+            });
+        }
+
+        function removeAutoHideListeners() {
+            document.removeEventListener('mousemove', handleMouseMove);
+        }
+
+        // Add keyboard shortcut for escape key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (document.getElementById('addModal').style.display === 'flex') {
+                    hideAddModal();
+                } else if (document.getElementById('gridScreen').style.display === 'block') {
+                    backToSetup();
+                }
+            }
+        });
+
+        // Allow adding stream by pressing Enter
+        document.getElementById('embedInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                addStream();
+            }
+        });
+
+        // Allow adding from modal by pressing Enter
+        document.getElementById('modalEmbedInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                addStreamFromModal();
+            }
+        });
+
+        // Close modal when clicking outside
+        document.getElementById('addModal').addEventListener('click', (e) => {
+            if (e.target === e.currentTarget) {
+                hideAddModal();
+            }
+        });
+
+        // Initialize - load saved streams
+        loadStreams();
+    </script>
+</body>
+</html>
